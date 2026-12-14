@@ -4,6 +4,9 @@ namespace Eminos\StatamicConsentManager\Integrations;
 
 class GoogleTagIntegration extends Integration
 {
+    public const TAG_ID_PATTERN = '/^(?:GTM|G|AW|DC|MC|GT)-[A-Z0-9]+$/iD';
+    public const TAG_ID_MAX_LENGTH = 30;
+
     private const STORAGE_PURPOSES = [
         'functionality_storage' => 'functionality',
         'personalization_storage' => 'personalization',
@@ -13,6 +16,8 @@ class GoogleTagIntegration extends Integration
         'ad_user_data' => 'advertising',
         'ad_personalization' => 'advertising',
     ];
+
+    private const DEFAULT_CONSENT_EVENT = 'consent_manager_update';
 
     protected string $loadingStrategy = 'always'; // Uses Google Consent Mode
 
@@ -28,12 +33,17 @@ class GoogleTagIntegration extends Integration
 
     public function process(array $settings, array $categories): ?array
     {
-        if (!$this->isEnabled($settings, 'measurement_id')) {
+        if (!($settings['enabled'] ?? false) || !is_string($settings['measurement_id'] ?? null)) {
+            return null;
+        }
+
+        $tagId = strtoupper(trim($settings['measurement_id']));
+        if (strlen($tagId) > self::TAG_ID_MAX_LENGTH || !preg_match(self::TAG_ID_PATTERN, $tagId)) {
             return null;
         }
 
         $serviceMapping = [];
-        
+
         foreach ($settings['consent_mapping'] ?? [] as $item) {
             if (!is_array($item)) {
                 continue;
@@ -52,9 +62,25 @@ class GoogleTagIntegration extends Integration
 
         return [
             'enabled' => true,
-            'measurement_id' => trim($settings['measurement_id']),
+            'measurement_id' => $tagId,
             'service_mapping' => $serviceMapping,
+            'consent_event' => $this->consentEventName($tagId, $settings),
         ];
+    }
+
+    /**
+     * Data layer event pushed after each consent update. Only Tag Manager
+     * containers can use it as a trigger, so other tag IDs never get one.
+     */
+    private function consentEventName(string $tagId, array $settings): ?string
+    {
+        if (!str_starts_with($tagId, 'GTM-') || !($settings['consent_event'] ?? false)) {
+            return null;
+        }
+
+        $name = trim((string) ($settings['consent_event_name'] ?? ''));
+
+        return $name !== '' ? $name : self::DEFAULT_CONSENT_EVENT;
     }
 
     public function generateServices(array $config): array

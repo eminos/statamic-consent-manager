@@ -65,19 +65,9 @@ abstract class TestCase extends AddonTestCase
         $this->clearConsentManagerCache();
     }
 
-    /**
-     * Clear the static cache in ConsentManagerTag
-     */
     private function clearConsentManagerCache(): void
     {
-        $reflection = new \ReflectionClass(\Eminos\StatamicConsentManager\Tags\ConsentManagerTag::class);
-
-        $servicesProperty = $reflection->getProperty('cachedServices');
-        $servicesProperty->setAccessible(true);
-        $servicesProperty->setValue(null, null);
-
-        $configProperty = $reflection->getProperty('cachedConfig');
-        $configProperty->setAccessible(true);
-        $configProperty->setValue(null, null);
+        request()->attributes->remove('consent-manager.services');
+        request()->attributes->remove('consent-manager.config');
     }
 }

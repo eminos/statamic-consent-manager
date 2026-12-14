@@ -5,6 +5,29 @@ All notable changes to Statamic Consent Manager will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.2.0] - 2026-12-14
+
+### Added
+- Google Tag Manager containers can push an optional data layer event after a visitor chooses, when their choice changes, and once on each later page. The default event name is `consent_manager_update`. The event includes category and service choices.
+- The Google integration template supports a custom script URL through `data-tag-url`.
+
+### Changed
+- Optional scripts and gated content now wait for the browser to check the consent cookie by default. This keeps one visitor's choices out of shared HTML and requires no extra request. Required services still render immediately.
+- The Control Panel now labels the integration **Google tag / Google Tag Manager** and the ID field **Tag ID**. Consent types use Google's names.
+- The Google integration uses `gtm.js` and omits the deprecated `gtag('config')` call. It trims and uppercases IDs before loading.
+
+### Fixed
+- Queue consent defaults in the head and apply saved consent before starting Google. Fall back to the body when the head tag is absent. Ignore cached snippets for a different container and avoid loading the same tag twice.
+- Skip redundant first-visit consent updates while still sending an explicit rejection.
+- Ignore outdated choices after **Save & Require Re-consent**. Invalid cookies prompt a new choice. Control Panel saves clear Statamic's static page cache when enabled.
+
+### Upgrade Notes
+- Requirements remain PHP 8.3+ and Statamic 6. No content migration or npm build is needed. Existing mappings, service handles and valid consent cookies carry over.
+- **Check the tag ID.** Enabled integrations require a `GTM-`, `G-`, `AW-`, `DC-`, `MC-` or `GT-` ID of up to 30 characters. Unsupported IDs such as `UA-12345-1` no longer load and must be replaced or disabled before saving.
+- **Update assets and templates.** The normal Statamic install step publishes both bundles. If deployment skips Composer scripts, run `php artisan vendor:publish --tag=consent-manager-assets --force`. Merge any customizations in a published `google-tag.antlers.html` with the [new template](resources/views/integrations/google-tag.antlers.html) to get the loading fix. Old copies retain their previous timing.
+- **Clear cached HTML** after deployment, including Antlers fragments and external caches. Purge CDN pages again after changing settings or requesting re-consent.
+- **Check script timing.** Sites that never share HTML between visitors can restore earlier rendering of accepted optional content with `CONSENT_MANAGER_SERVER_SIDE_CONSENT=true`. See [caching and server-side consent](DOCUMENTATION.md#caching-and-server-side-consent) and [upgrading the Google integration](DOCUMENTATION.md#upgrading-the-google-integration).
+
 ## [2.1.0] - 2026-11-16
 
 ### Added

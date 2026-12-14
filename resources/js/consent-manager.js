@@ -7,6 +7,7 @@ class ConsentManager {
         this.cookieSecure = false;
         this.cookieSameSite = 'lax';
         this.consentData = { services: {}, revision_date: null };
+        this.hasSavedConsent = false;
         this.categories = [];
         this.services = [];
         this.categoryIndex = {};
@@ -129,15 +130,25 @@ class ConsentManager {
         if (cookieValue) {
             try {
                 const parsed = JSON.parse(cookieValue);
-                this.consentData = {
-                    services: parsed.services || {},
-                    revision_date: parsed.revision_date || null
-                };
+                const services = parsed?.services;
+                const revision = parsed?.revision_date ?? null;
+                if (!services || typeof services !== 'object' || Array.isArray(services)
+                    || (this.services.length > 0 && Object.keys(services).length === 0)
+                    || !Object.values(services).every(value => typeof value === 'boolean')
+                    || (revision !== null && typeof revision !== 'string')) {
+                    throw new Error('Invalid services or revision');
+                }
+
+                this.consentData = { services, revision_date: revision };
+                this.hasSavedConsent = true;
+
+                // A choice made before the last "require re-consent" no longer counts.
+                if (this.needsReconsent()) {
+                    this.consentData.services = {};
+                }
             } catch (e) {
                 console.warn('Invalid consent cookie:', e);
             }
-        } else {
-            this.consentData.services = this.consentData.services || {};
         }
 
         this.ensureServicePreferences();
@@ -146,6 +157,7 @@ class ConsentManager {
     saveConsentToCookie() {
         this.ensureServicePreferences();
         this.consentData.revision_date = this.currentRevisionDate;
+        this.hasSavedConsent = true;
         
         const value = JSON.stringify(this.consentData);
         const d = new Date();
@@ -345,7 +357,7 @@ class ConsentManager {
     }
 
     handleAction(actionType) {
-        const hasCookie = this.getCookie(this.cookieName) !== null;
+        const hadChoice = this.hasConsentChoice();
         const previousConsent = this.getAllConsent();
         switch (actionType) {
             case 'accept-all':
@@ -390,7 +402,7 @@ class ConsentManager {
         this.activateDeferredScripts();
         this.applyAllIntegrationUpdates();
         
-        const hasRevoked = hasCookie ? this.detectRevocations(previousConsent, this.consentData) : false;
+        const hasRevoked = hadChoice ? this.detectRevocations(previousConsent, this.consentData) : false;
         this.pendingReload = hasRevoked;
         return hasRevoked;
     }
@@ -504,13 +516,10 @@ class ConsentManager {
     }
 
     updateDialogVisibility() {
-        const hasCookie = this.getCookie(this.cookieName) !== null;
-        const needsReconsent = this.needsReconsent();
-        
         const banner = document.querySelector('[data-consent-manager="banner"]');
         const preferences = document.querySelector('[data-consent-manager="preferences"]');
         
-        if (hasCookie && !needsReconsent) {
+        if (this.hasConsentChoice()) {
             banner?.close();
             preferences?.close();
         } else {
@@ -518,9 +527,17 @@ class ConsentManager {
             preferences?.close();
         }
         
-        if (this.debug && needsReconsent) {
+        if (this.debug && this.needsReconsent()) {
             console.log('[Consent Manager] Re-consent required - revision date changed');
         }
+    }
+
+    /**
+     * Whether the visitor has made a choice that still counts
+     * (saved, and not older than the last re-consent request).
+     */
+    hasConsentChoice() {
+        return this.hasSavedConsent && !this.needsReconsent();
     }
 
     needsReconsent() {
@@ -556,8 +573,7 @@ class ConsentManager {
     }
 
     activateDeferredScripts() {
-        const hasCookie = this.getCookie(this.cookieName) !== null;
-        if (!hasCookie) {
+        if (!this.hasConsentChoice()) {
             return;
         }
 

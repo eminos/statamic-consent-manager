@@ -7,6 +7,8 @@ Complete guide for installing, configuring, and using the Statamic Consent Manag
 - [Installation](#installation)
 - [Configuration](#configuration)
 - [Control Panel Setup](#control-panel-setup)
+  - [Upgrading the Google integration](#upgrading-the-google-integration)
+  - [Caching and server-side consent](#caching-and-server-side-consent)
 - [Usage](#usage)
 - [API Reference](#api-reference)
 - [Customization](#customization)
@@ -15,8 +17,8 @@ Complete guide for installing, configuring, and using the Statamic Consent Manag
 
 ### Requirements
 
-- Statamic 5.0 or higher
-- PHP 8.2 or higher
+- Addon 2.x requires Statamic 6 and PHP 8.3 or later in the PHP 8 series.
+- For Statamic 5, use the [1.x branch](https://github.com/eminos/statamic-consent-manager/tree/1.x).
 - A valid license from the Statamic Marketplace
 
 ### Install via Composer
@@ -39,13 +41,13 @@ php artisan vendor:publish --tag=consent-manager-views
 
 Views will be published to `resources/views/vendor/consent-manager/dialog/`
 
-Customize the templates for built-in integrations (Google Tag, Meta Pixel, LinkedIn):
+Customize the templates for built-in integrations (Google tag / Google Tag Manager, Meta Pixel, LinkedIn):
 
 ```bash
 php artisan vendor:publish --tag=consent-manager-integrations
 ```
 
-Integration views will be published to `resources/views/vendor/consent-manager/integrations/`
+Integration views will be published to `resources/views/vendor/consent-manager/integrations/`. Published templates don't receive updates to the addon. After updating, compare them with the package versions, or delete the ones you haven't changed.
 
 ### Publish Config (Optional)
 
@@ -61,6 +63,7 @@ You can customize:
 - Cookie name and duration
 - Cookie domain, path, secure, and SameSite attributes
 - Whether consent manager loads in Live Preview mode
+- [Server-side consent for private pages](#caching-and-server-side-consent)
 - Debug mode settings
 
 ### Publish Translations (Optional)
@@ -143,7 +146,7 @@ Categories organize your tracking services into logical groups. The addon includ
 
 | Category | Required | Description |
 |----------|----------|-------------|
-| **Essential** | ✅ Yes | Security, session management, core functionality |
+| **Necessary** | ✅ Yes | Security, session management, core functionality |
 | **Functional** | ❌ No | User preferences, personalization |
 | **Analytics** | ❌ No | Usage statistics, performance monitoring |
 | **Marketing** | ❌ No | Advertising, remarketing, conversion tracking |
@@ -158,52 +161,108 @@ Services represent individual tracking scripts or third-party tools that require
 
 **To add a custom service:**
 
-1. Click **"Add Service"** in the Control Panel
+1. Open **Tools → Consent Manager → Services** and click **Add Set**.
 2. Fill in the service details:
    - **Name**: Display name (e.g., "Hotjar")
    - **Description**: What this service does
-   - **Category**: Which category it belongs to
-   - **Placement**: Load in `<head>` or before `</body>`
-   - **Scripts**: The actual tracking code
+   - **Categories** — Select one or more categories.
+   - **Scripts** — Click **Add Script**, paste the code, and choose **Head** or **Body** for each script.
 3. Save the configuration
 
-**Example service configuration:**
+**Example service in `content/consent-manager.yaml`**
 
 ```yaml
-name: Hotjar
-description: Session recording and heatmap tracking
-category: analytics
-placement: body  # or "head"
-scripts:
-  - |
-    <script>
-      (function(h,o,t,j,a,r){
-        h.hj=h.hj||function(){(h.hj.q=h.hj.q||[]).push(arguments)};
-        h._hjSettings={hjid:YOUR_HOTJAR_ID,hjsv:6};
-        a=o.getElementsByTagName('head')[0];
-        r=o.createElement('script');r.async=1;
-        r.src=t+h._hjSettings.hjid+j+h._hjSettings.hjsv;
-        a.appendChild(r);
-      })(window,document,'https://static.hotjar.com/c/hotjar-','.js?sv=');
-    </script>
+services:
+  - type: service
+    enabled: true
+    handle: site-analytics
+    name: Site analytics
+    categories:
+      - analytics
+    scripts:
+      - placement: body
+        script:
+          mode: htmlmixed
+          code: '<script src="/js/site-analytics.js"></script>'
 ```
 
 ### Built-in Integrations
 
 Some tracking services require more sophisticated integration. Use these pre-built integrations that handle the implementation details for you.
 
-#### Google Tag (Consent Mode v2)
+#### Google tag / Google Tag Manager (Consent Mode v2)
+
+One integration covers both, because Google loads them with the same snippet. The tag ID decides what you get:
+
+| Tag ID | What loads |
+| --- | --- |
+| `GTM-XXXXXXX` | A Google Tag Manager container. You manage all your tags, including non-Google tags, in Tag Manager. |
+| `G-`, `AW-`, `DC-`, `MC-`, `GT-` | A Google tag. Loads Google Analytics, Google Ads, Floodlight or Merchant Center directly, as configured in that product. |
 
 Configure in Control Panel:
 
-- **Container ID**: Your Google Tag container ID (e.g., `GTM-XXXXXXX` or `G-XXXXXXX`)
-- **Consent Mapping**: Map consent categories to Google's storage types:
-  - `ad_storage` → Marketing category
+- **Tag ID**: Your Tag Manager container ID or Google tag ID. Lowercase IDs and surrounding spaces are accepted.
+- **Consent Mapping**: Map consent categories to Google's consent types:
+  - `ad_storage`, `ad_user_data`, `ad_personalization` → Marketing category
   - `analytics_storage` → Analytics category
-  - `functionality_storage` → Preferences category
-  - etc.
+  - `functionality_storage`, `personalization_storage` → Functional category
+  - `security_storage` → Necessary category
+- **Data layer consent event** (Tag Manager containers only): see below.
 
-The integration automatically sends consent updates via `gtag('consent', 'update', {...})`.
+Google's snippet renders from `{{ consent_manager:head }}`, as Google recommends. Sites that only use `{{ consent_manager:body }}` still get it there, but tags you add to the `<head>` yourself would then run before the consent defaults are set. The integration needs `{{ consent_manager:dialog }}` on the page, like the other integrations.
+
+How consent is applied:
+
+1. Google's snippet sets every consent type to `denied`, except `security_storage`.
+2. At `DOMContentLoaded`, the integration applies required categories and any current saved choice before starting Google's script. It skips a redundant update on a first visit if the defaults already match.
+3. When the visitor makes or changes a choice, the integration sends `gtag('consent', 'update', {...})`. Granting takes effect on the current page. Revoking a service reloads the page, so scripts that already ran are gone.
+
+Choices saved before your last **Save & Require Re-consent** are ignored until the visitor chooses again.
+
+The browser checks the saved choice against the revision in the page. See [Caching and server-side consent](#caching-and-server-side-consent) before using a CDN or caching Antlers fragments.
+
+##### Upgrading the Google integration
+
+The Control Panel still takes one tag or container ID and supports the same seven consent types. You can map several types to one category. Existing service handles and saved choices carry over. GTM containers now also have an optional [data layer consent event](#data-layer-consent-event).
+
+- **Check the ID.** The previous integration accepted any nonempty value. The new one trims spaces, converts the ID to uppercase and accepts up to 30 characters with one of the prefixes above, followed by letters or digits. An unsupported ID such as `UA-12345-1` prevents the integration from loading. Replace it or turn off the integration before saving other changes.
+- **Check timing.** The default template now queues consent defaults in the head and waits for Consent Manager to start Google. Previously the body snippet loaded Google immediately. Keep any code that depends on a running container out of the early page setup. Enabling server-side consent does not change Google's startup order.
+- **Review custom parameters.** The previous snippet called `gtag('config', id)`. The new one uses `gtm.js` and omits that call. Review destinations and tag settings in Google's UI. For global page parameters use `gtag('set', …)`. If your template passed per-destination options, review each one before moving it to a global setting. See [Google's API reference](https://developers.google.com/tag-platform/gtagjs/reference#config).
+- **Update published files.** Compare any published `google-tag.antlers.html` with the package template before replacing it. An old copy still loads Google itself and retains its earlier timing. Deploy the updated frontend and Control Panel assets together, then [clear cached HTML](#caching-and-server-side-consent).
+
+To change the snippet, [publish the integration templates](#publish-views-optional) and edit `google-tag.antlers.html`. Google settings go right after the consent default, for example URL passthrough:
+
+```javascript
+gtag('consent', 'default', { ... });
+gtag('set', 'url_passthrough', true);
+```
+
+To serve the tag from your own domain, for example with server-side tagging, change the `data-tag-url` attribute on the integration's script tag. Keep `data-consent-manager-google-tag="{{ config:measurement_id }}"` on the same element. The loader uses it to ignore cached snippets for a different container.
+
+##### Data layer consent event
+
+Google's own tags in Tag Manager follow the consent state automatically. Other tags can be held back with the tag's **Advanced Settings → Consent Settings → Require additional consent for tag to fire**, but a tag that was held back when the page loaded doesn't fire when the visitor accepts later on that page. To get a trigger that fires after each choice, turn on **Data layer consent event**. The setting appears once the tag ID starts with `GTM-`.
+
+Switching to a direct Google tag hides the event settings and stops these events. Switching back to a GTM container restores the saved settings.
+
+With the event enabled, the integration pushes this to the data layer once on every page where the visitor has a saved choice, and again whenever they change it:
+
+```javascript
+{
+    event: 'consent_manager_update', // or the event name you configured
+    consent_manager: {
+        categories: { necessary: true, analytics: true, marketing: false },
+        services: { google_tag_analytics: true, google_tag_marketing: false, hotjar: true },
+    },
+}
+```
+
+A category is `true` when it is required, or when the visitor accepted every service in it. An optional category without services is always `false`. In Tag Manager:
+
+1. Create a **Custom Event** trigger with the event name, for example `consent_manager_update`.
+2. Create a **Data Layer Variable** for the value you need, for example `consent_manager.categories.marketing`.
+3. Fire the tag on the trigger, with the condition that the variable equals `true`.
+4. In the tag's **Advanced Settings → Tag firing options**, choose **Once per page**, so the tag doesn't fire a second time when the visitor changes their choice.
 
 #### Meta Pixel
 
@@ -227,10 +286,9 @@ The addon tracks consent revisions using ISO 8601 timestamps. When you make sign
 
 1. Click **"Save & Require Re-consent"** in the Control Panel
 2. The `consent_revision_date` is updated automatically (e.g., `2024-11-11T15:30:00+00:00`)
-3. All users will see the consent dialog again on their next visit, even if they previously provided consent
-4. Users must provide fresh consent with the updated terms
-
-This ensures GDPR compliance when your data processing practices change.
+3. Clear any external caches as described below. Visitors see the dialog again when they receive the updated page.
+4. Until they choose again, their old choice is ignored: optional scripts, consent-gated content and Google consent stay denied
+5. Users must provide fresh consent with the updated terms
 
 **When to use "Save & Require Re-consent":**
 - Adding new tracking categories or services
@@ -238,6 +296,28 @@ This ensures GDPR compliance when your data processing practices change.
 - Updating your privacy policy significantly
 - Adding new third-party data processors
 - Changing the purpose of data collection
+
+### Caching and server-side consent
+
+**Neither mode makes an AJAX request to check consent.** The page includes the current revision, and the visitor's choice lives in a cookie. Scripts that load after the check can make their own network requests. Required services render immediately in both modes.
+
+| For a returning visitor with a valid choice | Browser check (default) | Server-side check enabled |
+| --- | --- | --- |
+| Optional scripts and embeds | Wait inside HTML `<template>` elements until Consent Manager checks the cookie. | PHP includes accepted items directly in the HTML, so the browser can start loading them earlier. |
+| Shared HTML caches | Visitors can receive the same HTML and activate different services. | A cache could serve one visitor's accepted items to someone else. Use only on uncached sites. |
+| JavaScript disabled | Optional items remain blocked. | Previously accepted HTML, such as an iframe, can still render. Scripts cannot run. |
+
+Both modes need JavaScript for the banner and for changing a choice. The setting affects custom scripts, integrations that wait for consent, and `{{ consent_manager:require }}` content. The built-in Google integration always loads through JavaScript with Consent Mode, even when optional storage is denied.
+
+**After changing settings or upgrading the addon**
+
+- Saving in the Control Panel clears Statamic's static page cache when enabled. The settings apply site-wide. If you deploy YAML or update the addon directly, clear Statamic's static pages as part of deployment.
+- Keep `{{ consent_manager:dialog }}` outside Antlers `{{ cache }}` blocks. Clear any cached fragments containing addon tags when settings or assets change.
+- Purge cached HTML at your CDN or reverse proxy after a settings change, especially after **Save & Require Re-consent**. Until the new page reaches the browser, the old revision can still match an old cookie. If you cannot purge reliably, bypass shared HTML caching for those pages.
+
+**Private pages only**
+
+If your site never shares HTML between visitors, you can restore immediate server rendering of previously accepted scripts and content by setting `CONSENT_MANAGER_SERVER_SIDE_CONSENT=true` (`server_side_consent` in the addon config). The addon still defers optional content when Statamic static caching is enabled or it is rendering an Antlers cache block. Leave this option off for CDNs and other shared caches.
 
 ## Usage
 
@@ -271,6 +351,7 @@ Use all three tags together in your layout for full functionality:
 
 - `{{ consent_manager:head }}`:
   - Renders integration and custom service scripts intended for the `<head>`, respecting consent strategies.
+  - Loads the Google tag / Google Tag Manager integration. Place it as high in the `<head>` as you can.
 - `{{ consent_manager:dialog }}`:
   - Renders the JSON payload (configuration for the JavaScript) and the consent dialog UI markup.
   - Includes the main Consent Manager JavaScript via the dialog view.
@@ -326,7 +407,7 @@ Use the `{{ consent_manager:require }}` tag to conditionally render content that
 ```
 
 **How it works:**
-- If the user has already consented to the service, the content renders immediately
+- If the user has already consented to the service, the browser activates the content when Consent Manager initializes
 - If not, the placeholder is shown instead
 - When the user clicks a button with `data-give-consent="youtube"`, consent is granted and the content loads without a page refresh
 - The placeholder wrapper uses `display: contents` so it won't affect your layout
@@ -340,14 +421,15 @@ Access the consent manager globally:
 ```javascript
 // Check if user has consented to a specific service
 const hasYouTube = window.consentManager.getServiceConsent('youtube'); // true or false
-const hasGoogleTag = window.consentManager.getServiceConsent('google_tag'); // true or false
+// Google tag services are named google_tag_<category handle>
+const hasGoogleAnalytics = window.consentManager.getServiceConsent('google_tag_analytics'); // true or false
 
 // Grant consent to a specific service programmatically
 window.consentManager.grantConsentToService('youtube');
 
 // Get all consent data
 const allConsent = window.consentManager.getAllConsent();
-console.log(allConsent.services); // { youtube: true, google_tag: false, ... }
+console.log(allConsent.services); // { youtube: true, google_tag_analytics: false, ... }
 console.log(allConsent.revision_date); // ISO 8601 timestamp or null
 
 // Show dialogs programmatically

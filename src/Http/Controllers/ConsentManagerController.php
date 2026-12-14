@@ -2,12 +2,14 @@
 
 namespace Eminos\StatamicConsentManager\Http\Controllers;
 
+use Eminos\StatamicConsentManager\Integrations\GoogleTagIntegration;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Statamic\Facades\Blueprint as BlueprintFacade;
 use Statamic\Fields\Blueprint;
+use Statamic\Facades\StaticCache;
 use Statamic\Facades\YAML;
 use Statamic\Http\Controllers\CP\CpController;
 
@@ -308,13 +310,29 @@ class ConsentManagerController extends CpController
         }
     }
 
+    private function validationMessages(): array
+    {
+        return [
+            'integrations.google_tag.measurement_id.required' => __('Enter a tag ID, or turn off the integration.'),
+            'integrations.google_tag.measurement_id.max' => __('A tag ID is at most :max characters long.'),
+            'integrations.google_tag.measurement_id.regex' => __('Enter a Tag Manager container ID (GTM-XXXXXXX) or a Google tag ID that starts with G-, AW-, DC-, MC- or GT-.'),
+        ];
+    }
+
     private function processBlueprint(array $values, bool $requireReconsent = false): array
     {
         $this->ensureHandles($values);
         
         $blueprint = $this->blueprint();
         $fields = $blueprint->fields()->addValues($values);
-        $fields->validate();
+        $fields->validate([
+            'integrations.google_tag.measurement_id' => [
+                'exclude_unless:integrations.google_tag.enabled,true',
+                'required',
+                'max:'.GoogleTagIntegration::TAG_ID_MAX_LENGTH,
+                'regex:'.GoogleTagIntegration::TAG_ID_PATTERN,
+            ],
+        ], $this->validationMessages());
 
         $this->validateUniqueHandles($values);
         $this->validateServicesInRequiredCategories($values);
@@ -322,7 +340,8 @@ class ConsentManagerController extends CpController
         $processed = $fields->process()->values()->all();
         
         if ($requireReconsent) {
-            $processed['consent_revision_date'] = now()->toIso8601String();
+            // Two saves within the same second must still invalidate the old choice.
+            $processed['consent_revision_date'] = now()->format('Y-m-d\TH:i:s.uP');
         } else {
             $oldConfig = $this->getConfiguration();
             $processed['consent_revision_date'] = $oldConfig['consent_revision_date'] ?? now()->toIso8601String();
@@ -350,6 +369,11 @@ class ConsentManagerController extends CpController
         
         $processed = $this->processBlueprint($request->all(), $requireReconsent);
         $this->writeConfiguration($processed);
+
+        // Consent settings and the revision are embedded in every cached layout.
+        if (config('statamic.static_caching.strategy')) {
+            StaticCache::flush();
+        }
 
         $message = $requireReconsent 
             ? __('Consent Manager settings saved. Users will be prompted for consent again.')

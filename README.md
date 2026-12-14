@@ -13,7 +13,7 @@ A powerful, GDPR-compliant consent management solution ("cookie banner") for Sta
 Most cookie banner solutions are either too simple (just a "we use cookies" message) or too complex (expensive third-party SaaS platforms). **Statamic Consent Manager** is the perfect middle ground:
 
 - **Native to Statamic**: Managed entirely within your Statamic Control Panel.
-- **Privacy First**: Scripts are blocked by default until explicit consent is given.
+- **Privacy First**: Optional custom scripts wait for consent. Google loads with Consent Mode and optional storage denied by default.
 - **Developer Friendly**: Built with Antlers and Tailwind, making it easy to style and extend.
 - **Compliance Made Easy**: Built-in support for Google Consent Mode v2 and other major platforms.
 
@@ -40,7 +40,7 @@ Most cookie banner solutions are either too simple (just a "we use cookies" mess
 
 ### Powerful & Flexible
 - **Service-level Consent** - Users consent to individual services, organized into logical categories (Analytics, Marketing, etc.)
-- **Built-in Integrations** - Google Tag (gtag.js) with Consent Mode v2, Meta Pixel, and LinkedIn Insight Tag ready out of the box
+- **Built-in Integrations** - Google tag and Google Tag Manager with Consent Mode v2, Meta Pixel, and LinkedIn Insight Tag ready out of the box
 - **Custom Script Support** - Add any third-party script with conditional loading based on consent
 - **Control Panel Management** - Manage categories, services, and tracking scripts without touching code
 - **Conditional Content** - Show placeholders for YouTube embeds, Google Maps, and other content requiring consent
@@ -62,7 +62,7 @@ Most cookie banner solutions are either too simple (just a "we use cookies" mess
 - **Zero Dependencies** - Lightweight vanilla JavaScript, no frameworks required
 
 ### Compliance Ready
-- **GDPR Compliant** - Respects user privacy choices before loading tracking scripts
+- **Consent controls** - Apply visitor choices to custom scripts, embedded content and built-in integrations
 - **Consent Versioning** - Require re-consent when you make significant changes to your privacy policy
 - **Required Categories** - Mark essential functionality as required (e.g., security, functionality)
 - **Granular Control** - Per-service consent for maximum transparency
@@ -95,9 +95,15 @@ That's it! The addon automatically publishes its assets during installation.
 2. **Configure in Control Panel:**
    - Navigate to **Tools > Consent Manager**
    - Add your tracking services and scripts
-   - Enable built-in integrations (Google Tag, Meta Pixel, etc.)
+   - Enable built-in integrations (Google tag / Google Tag Manager, Meta Pixel, etc.)
 
-3. **Done!** Your consent dialogs are live.
+3. **Save and test.** Open your site in a private window, make a choice, then reload to check that the site remembers it.
+
+### Returning visitors and caching
+
+By default, the browser checks a saved choice against the revision in the page before activating optional scripts and embeds. This check needs **no AJAX request**. Required services render immediately.
+
+If your site never shares cached HTML between visitors, you can enable earlier rendering with `CONSENT_MANAGER_SERVER_SIDE_CONSENT=true`. Leave it off for shared caches. After **Save & Require Re-consent**, purge cached HTML at your CDN or reverse proxy so visitors get the new revision. See [caching and server-side consent](DOCUMENTATION.md#caching-and-server-side-consent) for the trade-offs.
 
 ## Documentation
 
@@ -106,14 +112,15 @@ Complete documentation is available in [DOCUMENTATION.md](DOCUMENTATION.md):
 - [Installation & Setup](DOCUMENTATION.md#installation)
 - [Configuration Options](DOCUMENTATION.md#configuration)
 - [Control Panel Guide](DOCUMENTATION.md#control-panel-setup)
+- [Upgrading the Google integration](DOCUMENTATION.md#upgrading-the-google-integration)
 - [Usage Examples](DOCUMENTATION.md#usage)
 - [API Reference](DOCUMENTATION.md#api-reference)
 - [Customization Guide](DOCUMENTATION.md#customization)
 
 ## Built-in Integrations
 
-### Google Tag (Consent Mode v2)
-Complete integration with Google's Consent Mode v2, automatically mapping your consent categories to Google's storage types.
+### Google tag / Google Tag Manager (Consent Mode v2)
+Loads a Google tag (`G-`, `AW-`, …) or a Google Tag Manager container (`GTM-`) with Consent Mode v2. The addon applies saved consent before starting the tag. GTM containers can also receive a [data layer consent event](DOCUMENTATION.md#data-layer-consent-event) to trigger other tags when visitors choose.
 
 ### Meta Pixel
 Manage Facebook Pixel consent with automatic grant/revoke handling.

@@ -3,6 +3,7 @@
 use Statamic\Facades\Parse;
 
 beforeEach(function () {
+    config(['consent-manager.server_side_consent' => true]);
     $this->cleanupTestConfig();
 });
 

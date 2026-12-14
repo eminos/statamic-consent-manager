@@ -4,6 +4,22 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Server-Side Consent
+    |--------------------------------------------------------------------------
+    |
+    | By default, the browser checks the visitor's consent cookie before
+    | loading optional scripts and embeds. Set this to true to let PHP
+    | include them in the page if the visitor has already given consent.
+    |
+    | Leave this off if your site or CDN caches HTML. Otherwise, visitors
+    | could receive a page that uses someone else's consent choices.
+    |
+    */
+
+    'server_side_consent' => env('CONSENT_MANAGER_SERVER_SIDE_CONSENT', false),
+
+    /*
+    |--------------------------------------------------------------------------
     | Cookie Name
     |--------------------------------------------------------------------------
     |

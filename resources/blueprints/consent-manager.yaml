@@ -10,7 +10,7 @@ tabs:
             field:
               type: replicator
               display: Services
-              instructions: 'Add custom tracking services and their scripts. For common services like Google Tag, Meta Pixel, or LinkedIn Insight Tag, use the pre-built integrations on the "Integrations" tab instead.'
+              instructions: 'Add custom tracking services and their scripts. For common services like the Google tag, Google Tag Manager, Meta Pixel, or LinkedIn Insight Tag, use the pre-built integrations on the "Integrations" tab instead.'
               collapse: false
               sets:
                 service:
@@ -152,30 +152,54 @@ tabs:
                   handle: google_tag
                   field:
                     type: group
-                    display: 'Google Tag (Consent Mode v2)'
-                    instructions: 'Manage automatic Google Tag injection with Consent Mode v2 signals.'
+                    display: 'Google tag / Google Tag Manager'
+                    instructions: 'Loads your Google tag or Tag Manager container with Consent Mode v2, and keeps its consent signals in sync with each visitor''s choice.'
                     fields:
                       -
                         handle: enabled
                         field:
                           type: toggle
                           display: Enabled
-                          instructions: 'Enable to inject Google Tag and manage consent signals automatically.'
+                          instructions: 'Load the tag on every page, with consent denied until the visitor chooses.'
                           default: false
                       -
                         handle: measurement_id
                         field:
                           type: text
-                          display: 'Measurement ID'
-                          instructions: 'Provide your Google Tag measurement ID (e.g., "G-XXXXXXXXXX").'
+                          display: 'Tag ID'
+                          instructions: 'A Tag Manager container ID (`GTM-XXXXXXX`) to manage your tags in Tag Manager, or a Google tag ID (`G-`, `AW-`, `DC-`, `MC-` or `GT-`) to load Google Analytics, Google Ads and other Google products directly.'
                           required: false
                           character_limit: 30
+                      -
+                        handle: consent_event
+                        field:
+                          type: toggle
+                          display: 'Data layer consent event'
+                          instructions: 'Push an event to the data layer whenever a visitor makes or changes a choice, and on every later page. Use it as a Tag Manager trigger for tags that don''t support Consent Mode.'
+                          default: false
+                          if:
+                            measurement_id: 'custom consentManagerIsGtm'
+                      -
+                        handle: consent_event_name
+                        field:
+                          type: text
+                          display: 'Event name'
+                          instructions: 'The `event` value to trigger on. Leave empty to use `consent_manager_update`.'
+                          placeholder: consent_manager_update
+                          character_limit: 100
+                          if:
+                            measurement_id: 'custom consentManagerIsGtm'
+                            consent_event: true
+                          validate:
+                            - sometimes
+                            - nullable
+                            - 'max:100'
                       -
                         handle: consent_mapping
                         field:
                           type: grid
                           display: 'Consent Mapping'
-                          instructions: 'Map your categories to Google storage types. Categories are loaded dynamically from the Categories tab.'
+                          instructions: 'Choose the Google consent types that each category grants when a visitor accepts it. Categories come from the Categories tab.'
                           add_row: 'Add Mapping'
                           mode: table
                           fields:
@@ -190,17 +214,17 @@ tabs:
                               handle: storage_types
                               field:
                                 type: select
-                                display: 'Google Storage Types'
-                                instructions: 'Select which Google storage types this category controls.'
+                                display: 'Consent Types'
+                                instructions: 'Granted when the visitor accepts this category.'
                                 multiple: true
                                 options:
-                                  ad_storage: 'Ad Storage'
-                                  ad_user_data: 'Ad User Data'
-                                  ad_personalization: 'Ad Personalization'
-                                  analytics_storage: 'Analytics Storage'
-                                  functionality_storage: 'Functionality Storage'
-                                  personalization_storage: 'Personalization Storage'
-                                  security_storage: 'Security Storage'
+                                  ad_storage: ad_storage
+                                  ad_user_data: ad_user_data
+                                  ad_personalization: ad_personalization
+                                  analytics_storage: analytics_storage
+                                  functionality_storage: functionality_storage
+                                  personalization_storage: personalization_storage
+                                  security_storage: security_storage
                                 width: 67
                 -
                   handle: meta_pixel

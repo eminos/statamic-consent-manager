@@ -40,9 +40,9 @@ Or use Pest directly:
 ./vendor/bin/pest --coverage
 ```
 
-#### Frontend Style Regression Tests
+#### Browser Regression Tests
 
-The browser tests build the shipped CSS and check isolation from a host Tailwind theme and a plain page, plus dialog toggle styles:
+The browser tests build the frontend and cover CSS isolation, consent revisions, required services, and Google tag loading and events. Playwright intercepts Google loader requests and returns an empty script. This checks request URLs and command order without sending analytics or depending on DNS filtering. Live measurement delivery requires a separate check against a configured property.
 
 ```bash
 npm install

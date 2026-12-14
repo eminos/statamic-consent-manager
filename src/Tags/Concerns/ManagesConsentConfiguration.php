@@ -6,13 +6,14 @@ use Eminos\StatamicConsentManager\Integrations\IntegrationManager;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Str;
 use Statamic\Facades\YAML;
+use Statamic\View\Antlers\Language\Runtime\GlobalRuntimeState;
 
 trait ManagesConsentConfiguration
 {
     private const CONFIG_FILENAME = 'consent-manager';
 
-    private static $cachedServices = null;
-    private static $cachedConfig = null;
+    private const CONFIG_CACHE = 'consent-manager.config';
+    private const SERVICES_CACHE = 'consent-manager.services';
 
     protected function getContentPath(): string
     {
@@ -21,17 +22,17 @@ trait ManagesConsentConfiguration
 
     protected function configuration(): ?array
     {
-        if (self::$cachedConfig !== null) {
-            return self::$cachedConfig;
+        $attributes = request()->attributes;
+        if ($attributes->has(self::CONFIG_CACHE)) {
+            return $attributes->get(self::CONFIG_CACHE);
         }
 
         $path = $this->getContentPath();
 
-        if (!File::exists($path)) {
-            return self::$cachedConfig = null;
-        }
+        $config = File::exists($path) ? (YAML::parse(File::get($path)) ?? []) : null;
+        $attributes->set(self::CONFIG_CACHE, $config);
 
-        return self::$cachedConfig = YAML::parse(File::get($path)) ?? [];
+        return $config;
     }
 
     protected function shouldSkipInLivePreview(): bool
@@ -87,8 +88,9 @@ trait ManagesConsentConfiguration
 
     protected function getAllAvailableServices(): array
     {
-        if (self::$cachedServices !== null) {
-            return self::$cachedServices;
+        $attributes = request()->attributes;
+        if ($attributes->has(self::SERVICES_CACHE)) {
+            return $attributes->get(self::SERVICES_CACHE);
         }
 
         $config = $this->configuration();
@@ -99,9 +101,10 @@ trait ManagesConsentConfiguration
         $integrationServices = $this->generateIntegrationServices($integrations);
         $normalizedServices = $this->normalizeServices($services);
         
-        self::$cachedServices = array_merge($integrationServices, $normalizedServices);
-        
-        return self::$cachedServices;
+        $services = array_merge($integrationServices, $normalizedServices);
+        $attributes->set(self::SERVICES_CACHE, $services);
+
+        return $services;
     }
 
     protected function hasConsentForService(string $serviceId): bool
@@ -121,20 +124,31 @@ trait ManagesConsentConfiguration
             break;
         }
 
-        $cookieName = config('consent-manager.cookie_name', 'consent_manager');
-        
-        if (!isset($_COOKIE[$cookieName])) {
+        // A shared response must never contain a visitor's active optional scripts.
+        if (!config('consent-manager.server_side_consent')
+            || config('statamic.static_caching.strategy')
+            || GlobalRuntimeState::$isCacheEnabled) {
             return false;
         }
 
-        try {
-            $consentData = json_decode($_COOKIE[$cookieName], true);
-            $servicePrefs = $consentData['services'] ?? [];
-
-            return isset($servicePrefs[$serviceId]) && $servicePrefs[$serviceId] === true;
-        } catch (\Exception $e) {
+        $cookie = $_COOKIE[config('consent-manager.cookie_name', 'consent_manager')] ?? null;
+        $choice = is_string($cookie) ? json_decode($cookie) : null;
+        if (!is_object($choice->services ?? null)) {
             return false;
         }
+
+        foreach ($choice->services as $granted) {
+            if (!is_bool($granted)) {
+                return false;
+            }
+        }
+
+        $revision = $choice->revision_date ?? null;
+        $current = $this->configuration()['consent_revision_date'] ?? null;
+        if (($revision !== null && !is_string($revision)) || ($current && $revision !== $current)) {
+            return false;
+        }
+
+        return $choice->services->{$serviceId} ?? false;
     }
 }
-

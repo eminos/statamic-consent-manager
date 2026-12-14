@@ -1,21 +1,29 @@
 {{#
-    Google Tag Manager Integration
-    
-    Loading Strategy: always (defined in GoogleTagIntegration.php)
-    Uses Google Consent Mode v2 - loads immediately but respects consent signals.
-    
+    Google tag / Google Tag Manager integration
+
+    Loading strategy: always (defined in GoogleTagIntegration.php).
+    Google's snippet with Consent Mode v2: everything is denied by default.
+    GoogleTagIntegration.js then sends the visitor's saved choice and loads
+    Google's tag, so the first hit already has the right consent.
+
+    Renders from {{ consent_manager:head }}, as Google recommends. Falls back to
+    {{ consent_manager:body }} on sites that only use the body tag.
+
+    Add Google settings, such as gtag('set', 'url_passthrough', true), after the
+    consent default. To serve the tag from your own domain, change data-tag-url.
+
     Available variables:
-    - config.measurement_id: The Google Tag Measurement ID
-    - config.consent_mapping: Service handle to storage type mapping
+    - config.measurement_id: Tag ID, uppercased and trimmed (the CP checks its format)
+    - config.service_mapping: Service handle => Consent Mode consent types
+    - config.consent_event: Data layer event name for Tag Manager, or null
     - config.placement: Current placement (head or body)
+    - config.rendered_in_head: Whether the head tag already rendered this integration
 #}}
-{{ if config:placement == "body" }}
-<script async src="https://www.googletagmanager.com/gtag/js?id={{ config:measurement_id }}"></script>
+{{ unless config:rendered_in_head }}
 <script>
 window.dataLayer = window.dataLayer || [];
 function gtag(){dataLayer.push(arguments);}
-window.gtag = window.gtag || gtag;
-gtag('consent','default', {
+gtag('consent', 'default', {
   'ad_storage': 'denied',
   'ad_user_data': 'denied',
   'ad_personalization': 'denied',
@@ -24,8 +32,6 @@ gtag('consent','default', {
   'personalization_storage': 'denied',
   'security_storage': 'granted'
 });
-gtag('js', new Date());
-gtag('config','{{ config:measurement_id }}');
 </script>
-<script type="module" src="{{ vite:asset src='resources/js/integrations/GoogleTagIntegration.js' directory='vendor/statamic-consent-manager/frontend' }}"></script>
-{{ /if }}
+<script type="module" src="{{ vite:asset src='resources/js/integrations/GoogleTagIntegration.js' directory='vendor/statamic-consent-manager/frontend' }}" data-tag-url="https://www.googletagmanager.com/gtm.js?id={{ config:measurement_id }}" data-consent-manager-google-tag="{{ config:measurement_id }}"></script>
+{{ /unless }}

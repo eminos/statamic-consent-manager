@@ -9,13 +9,13 @@
     ]
   },
   "resources/js/consent-manager.js": {
-    "file": "assets/consent-manager-DEl-V70c.js",
+    "file": "assets/consent-manager-ByuADM6y.js",
     "name": "consent-manager",
     "src": "resources/js/consent-manager.js",
     "isEntry": true
   },
   "resources/js/integrations/GoogleTagIntegration.js": {
-    "file": "assets/GoogleTagIntegration-Uyxvv6kY.js",
+    "file": "assets/GoogleTagIntegration-CHqLNoSe.js",
     "name": "GoogleTagIntegration",
     "src": "resources/js/integrations/GoogleTagIntegration.js",
     "isEntry": true

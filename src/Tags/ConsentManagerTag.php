@@ -123,12 +123,21 @@ class ConsentManagerTag extends Tags
             if ($placement !== null) {
                 $config['placement'] = $placement;
             }
-            
+
+            // Lets a template that belongs in the head fall back to the body
+            // tag, without loading twice when both tags are on the page.
+            $renderedKey = 'consent-manager.rendered.'.$key;
+            $config['rendered_in_head'] = (bool) request()->attributes->get($renderedKey, false);
+
             $scriptContent = view($viewName, ['config' => $config])->render();
 
             // Skip if template didn't render anything (wrong placement)
             if (trim($scriptContent) === '') {
                 continue;
+            }
+
+            if ($placement === 'head') {
+                request()->attributes->set($renderedKey, true);
             }
 
             // Wrap in template tag if this integration needs consent before loading

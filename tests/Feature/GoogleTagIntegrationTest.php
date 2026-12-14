@@ -79,3 +79,96 @@ it('falls back to the integration description for unrecognized consent types', f
     expect($service['name'])->toBe($integration->name());
     expect($service['description'])->toBe($integration->description());
 });
+
+function googleTagSiteConfig(array $googleTag = [], array $extra = []): array
+{
+    return array_merge([
+        'categories' => [
+            ['handle' => 'necessary', 'name' => 'Necessary', 'required' => true],
+            ['handle' => 'analytics', 'name' => 'Analytics'],
+            ['handle' => 'marketing', 'name' => 'Marketing'],
+        ],
+        'services' => [],
+        'consent_revision_date' => '2026-12-01T10:00:00+00:00',
+        'integrations' => ['google_tag' => array_merge([
+            'enabled' => true,
+            'measurement_id' => 'GTM-ABC1234',
+            'consent_mapping' => [
+                ['category' => 'necessary', 'storage_types' => ['security_storage']],
+                ['category' => 'analytics', 'storage_types' => ['analytics_storage']],
+                ['category' => 'marketing', 'storage_types' => ['ad_storage', 'ad_user_data', 'ad_personalization']],
+            ],
+        ], $googleTag)],
+    ], $extra);
+}
+
+function googleTagPayload(): array
+{
+    preg_match('/<script type="application\/json" data-consent-manager="payload">(.*?)<\/script>/s', (string) Parse::template('{{ consent_manager:dialog }}'), $matches);
+
+    return json_decode($matches[1], true, flags: JSON_THROW_ON_ERROR)['integrations']['google_tag'] ?? [];
+}
+
+it('renders Google\'s snippet with the consent default in the head, and leaves loading the tag to the integration module', function () {
+    $this->createTestConfig(googleTagSiteConfig());
+
+    $head = (string) Parse::template('{{ consent_manager:head }}');
+
+    expect($head)
+        ->toContain("gtag('consent', 'default', {")
+        // The module loads Google's tag from this URL once the visitor's saved choice has been sent.
+        ->toMatch('/<script type="module" src="[^"]*" data-tag-url="https:\/\/www\.googletagmanager\.com\/gtm\.js\?id=GTM-ABC1234" data-consent-manager-google-tag="GTM-ABC1234"><\/script>/')
+        ->not->toContain('<script async')
+        ->not->toContain("gtag('js'")
+        ->not->toContain("gtag('config'");
+    expect((string) Parse::template('{{ consent_manager:body }}'))->not->toContain('gtag(');
+});
+
+it('falls back to rendering Google\'s snippet in the body when the head tag is not used', function () {
+    $this->createTestConfig(googleTagSiteConfig());
+
+    expect((string) Parse::template('{{ consent_manager:body }}'))
+        ->toContain("gtag('consent', 'default', {")
+        ->toContain('data-tag-url="https://www.googletagmanager.com/gtm.js?id=GTM-ABC1234"');
+});
+
+it('gives the integration module the tag ID and mapping without duplicating required category data', function () {
+    $this->createTestConfig(googleTagSiteConfig());
+
+    expect(googleTagPayload())->toMatchArray([
+        'measurement_id' => 'GTM-ABC1234',
+        'service_mapping' => [
+            'google_tag_necessary' => ['security_storage'],
+            'google_tag_analytics' => ['analytics_storage'],
+            'google_tag_marketing' => ['ad_storage', 'ad_user_data', 'ad_personalization'],
+        ],
+    ])->not->toHaveKey('required_services');
+});
+
+it('normalizes the tag ID and refuses malformed IDs', function (string $saved, ?string $loaded) {
+    $this->createTestConfig(googleTagSiteConfig(['measurement_id' => $saved]));
+
+    expect(googleTagPayload()['measurement_id'] ?? null)->toBe($loaded);
+})->with([
+    'lowercase with spaces' => [' gtm-abc1234 ', 'GTM-ABC1234'],
+    'analytics ID' => ['G-XYZ987', 'G-XYZ987'],
+    'markup injection' => ['G-1"><script>alert(1)</script>', null],
+    'prefix only' => ['GTM-', null],
+    'unknown prefix' => ['UA-12345-1', null],
+    'extra hyphen' => ['GTM-ABC-DEF', null],
+    'too long' => ['GTM-ABCDEFGHIJKLMNOPQRSTUVWXYZ1', null],
+    'mixed case' => [' GtM-AbC ', 'GTM-ABC'],
+    'no prefix' => ['ABC1234', null],
+]);
+
+it('only enables the data layer consent event for Tag Manager container IDs', function (string $id, bool $enabled, ?string $name, ?string $expected) {
+    $this->createTestConfig(googleTagSiteConfig(['measurement_id' => $id, 'consent_event' => $enabled, 'consent_event_name' => $name]));
+
+    expect(googleTagPayload()['consent_event'])->toBe($expected);
+})->with([
+    'default name' => ['GTM-ABC1234', true, null, 'consent_manager_update'],
+    'blank name' => ['GTM-ABC1234', true, '  ', 'consent_manager_update'],
+    'custom name' => ['GTM-ABC1234', true, 'cm_consent', 'cm_consent'],
+    'toggle off' => ['GTM-ABC1234', false, 'cm_consent', null],
+    'Google tag ID' => ['G-ABC1234', true, 'cm_consent', null],
+]);
