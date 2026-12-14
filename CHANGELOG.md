@@ -5,6 +5,14 @@ All notable changes to Statamic Consent Manager will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.2.1] - 2026-12-14
+
+### Fixed
+- Running `npm run dev` on a site no longer sends the consent dialog's JavaScript, stylesheet and integration modules to the site's Vite server. This fixes 404s that prevented the banner, Google tag and embed buttons from working during local development.
+
+### Upgrade Notes
+- Sites using the bundled templates need no extra changes. If you [published or customized the templates](DOCUMENTATION.md#local-development-with-vite), add `hot="vendor/eminos/statamic-consent-manager/dist/frontend/vite.hot"` to each addon `vite:asset` tag in those copies. Leave the site's own Vite tags unchanged.
+
 ## [2.2.0] - 2026-12-14
 
 ### Added

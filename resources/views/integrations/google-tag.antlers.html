@@ -33,5 +33,5 @@ gtag('consent', 'default', {
   'security_storage': 'granted'
 });
 </script>
-<script type="module" src="{{ vite:asset src='resources/js/integrations/GoogleTagIntegration.js' directory='vendor/statamic-consent-manager/frontend' }}" data-tag-url="https://www.googletagmanager.com/gtm.js?id={{ config:measurement_id }}" data-consent-manager-google-tag="{{ config:measurement_id }}"></script>
+<script type="module" src="{{ vite:asset src='resources/js/integrations/GoogleTagIntegration.js' directory='vendor/statamic-consent-manager/frontend' hot='vendor/eminos/statamic-consent-manager/dist/frontend/vite.hot' }}" data-tag-url="https://www.googletagmanager.com/gtm.js?id={{ config:measurement_id }}" data-consent-manager-google-tag="{{ config:measurement_id }}"></script>
 {{ /unless }}

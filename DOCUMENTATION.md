@@ -49,6 +49,18 @@ php artisan vendor:publish --tag=consent-manager-integrations
 
 Integration views will be published to `resources/views/vendor/consent-manager/integrations/`. Published templates don't receive updates to the addon. After updating, compare them with the package versions, or delete the ones you haven't changed.
 
+### Local development with Vite
+
+When you run `npm run dev` in your site, the site's assets come from its Vite server. Consent Manager uses its published JavaScript and CSS unless you also run the addon's own dev server.
+
+If you published or restyled the dialog or integrations, check your copies under `resources/views/vendor/consent-manager/`. On each `vite:asset` tag with `directory="vendor/statamic-consent-manager/frontend"`, add the `hot` attribute shown below. Keep your existing `src` and styling.
+
+```antlers
+{{ vite:asset src="resources/js/consent-manager.js" directory="vendor/statamic-consent-manager/frontend" hot="vendor/eminos/statamic-consent-manager/dist/frontend/vite.hot" }}
+```
+
+Apply the same attribute to the bundled stylesheet if you use it, and to any published Google, Meta Pixel or LinkedIn module tags. Leave the site's own Vite tags unchanged. Without this attribute the browser may request addon files from the site's dev server and receive a 404.
+
 ### Publish Config (Optional)
 
 Customize cookie settings and behavior:
